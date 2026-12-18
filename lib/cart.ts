@@ -18,7 +18,7 @@ export function validateCart(value: unknown): CartItem[] {
   for (const raw of value.slice(0,12)) {
     if (!raw || typeof raw !== "object") continue;
     const { product, size, quantity } = raw;
-    if (!Object.hasOwn(products, product) || typeof size !== "string" || !products[product as ProductKey].options.some(option => option.size === size) || !Number.isInteger(quantity) || quantity < 1 || quantity > 5) continue;
+    if (!Object.hasOwn(products, product) || typeof size !== "string" || !products[product as ProductKey].options.some(option => option.size === size && !option.soldOut) || !Number.isInteger(quantity) || quantity < 1 || quantity > 5) continue;
     const existing = lines.find(line => line.product === product && line.size === size);
     if (existing) existing.quantity = Math.min(5, existing.quantity + quantity);
     else lines.push({ product, size, quantity });

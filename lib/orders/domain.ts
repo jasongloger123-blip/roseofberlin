@@ -12,6 +12,17 @@ export const catalog = {
   redRoseSet: { label: "Rose of Berlin · Red Rose Geschenkset / Gift Set", prices: { "20 ml + 20 ml": 4000 } },
   christmas: { label: "Rose of Berlin · Christmas Geschenkset / Gift Set", prices: { "100 ml + 100 ml": 6000 } },
 } as const;
+const soldOutSizes: Partial<Record<keyof typeof catalog, string[]>> = {
+  parfum: ["30 ml", "50 ml"],
+  kalosipani: ["30 ml", "50 ml"],
+  siale: ["30 ml", "50 ml"],
+  oil: ["20 ml"],
+};
+
+export function isSoldOut(product: string, size: string) {
+  return soldOutSizes[product as keyof typeof catalog]?.includes(size) ?? false;
+}
+
 export class OrderError extends Error {
   constructor(public code: string, public status = 400) { super(code); }
 }
@@ -65,6 +76,7 @@ export function parseOrder(value: unknown, now = Date.now()) {
     const item = catalog[product as keyof typeof catalog];
     const size = field(line, "size", 20);
     if (!Object.hasOwn(item.prices, size)) throw new OrderError("invalid_size");
+    if (isSoldOut(product, size)) throw new OrderError("sold_out");
     const unitPriceCents = (item.prices as Record<string, number>)[size];
     const quantity = line.quantity;
     if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1 || quantity > 5) throw new OrderError("invalid_quantity");

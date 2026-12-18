@@ -37,7 +37,7 @@ export function productStructuredData(key: ProductKey, language: ShopLanguage) {
  const variant = (option: typeof product.options[number]) => {
   const variantUrl = new URL(url); variantUrl.searchParams.set("size",option.size);
   return { "@type":"Product", ...common, name: `${product.name} · ${product.category[language]} · ${option.size}`, sku:`ROB-${key}-${option.size.replace(/\s/g,"")}`, size:option.size, url:variantUrl.href,
-   offers:{ "@type":"Offer", url:variantUrl.href, price:option.price.toFixed(2), priceCurrency:"EUR", itemCondition:"https://schema.org/NewCondition", seller:{"@id":absoluteUrl("/#organization")}, ...(key === "christmas" ? { priceValidUntil:"2026-12-25", validThrough:"2026-12-25T23:59:59+01:00", ...(!christmasOfferAvailable() ? {availability:"https://schema.org/Discontinued"}: {}) } : {}) } };
+   offers:{ "@type":"Offer", url:variantUrl.href, ...(option.soldOut ? {availability:"https://schema.org/OutOfStock"} : {}), price:option.price.toFixed(2), priceCurrency:"EUR", itemCondition:"https://schema.org/NewCondition", seller:{"@id":absoluteUrl("/#organization")}, ...(key === "christmas" ? { priceValidUntil:"2026-12-25", validThrough:"2026-12-25T23:59:59+01:00", ...(!christmasOfferAvailable() ? {availability:"https://schema.org/Discontinued"}: {}) } : {}) } };
  };
  return { "@context":"https://schema.org", "@graph":[
   product.options.length > 1 ? { "@type":"ProductGroup", "@id":`${url}#product`, ...common, url, productGroupID:`ROB-${key}`, variesBy:["https://schema.org/size"], hasVariant:product.options.map(variant) } : { ...variant(product.options[0]), "@id":`${url}#product` },

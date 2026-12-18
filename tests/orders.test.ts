@@ -20,7 +20,7 @@ import { GET as invoiceList, POST as invoiceSettings } from "../app/api/admin/in
 import { GET as invoicePublic } from "../app/invoice/[token]/route";
 
 let mf: Miniflare, db: Database;
-const input = { product: "parfum", size: "30 ml", quantity: 2, firstName: "Test", lastName: "Customer", email: "orders@example.test", addressLine1: "Teststraße 12", addressLine2: "", postalCode: "31137", city: "Hildesheim", country: "DE", phone: "", language: "de" };
+const input = { product: "parfum", size: "20 ml", quantity: 2, firstName: "Test", lastName: "Customer", email: "orders@example.test", addressLine1: "Teststraße 12", addressLine2: "", postalCode: "31137", city: "Hildesheim", country: "DE", phone: "", language: "de" };
 const env: OrderEnvironment = { PUBLIC_BASE_URL: "https://roseofberlin.de", ORDER_ADMIN_EMAILS: "admin@example.test", RESEND_API_KEY: "test-key-never-real", ORDER_FROM_EMAIL: "Rose of Berlin <orders@example.test>", ORDER_NOTIFICATION_EMAIL: "seller@example.test", BANK_ACCOUNT_NAME: "TEST ACCOUNT", BANK_IBAN: "DE00123456789000000000", BANK_BIC: "TESTDE00" };
 const headers = { "Content-Type": "application/json", Origin: "https://roseofberlin.de", "oai-authenticated-user-id": "local-test-admin", "oai-authenticated-user-email": "admin@example.test" };
 const run = <T>(fn: () => T, extra: Partial<OrderEnvironment> = {}) => withOrderEnvironment({ ...env, DB: db, ...extra }, true, fn);
@@ -49,16 +49,16 @@ test("rejects invalid and manipulated requests", () => {
   for (const changes of [ { email: "bad" }, { product: "unknown" }, { product: "__proto__" }, { size: "10 ml" }, { size: "constructor" }, { quantity: 0 }, { quantity: 6 }, { quantity: 1.5 }, { quantity: "2" }, { addressLine1: "" }, { city: "" }, { firstName: "" }, { country: "XX" }, { postalCode: "" }, { totalCents: 1 }, { unitPriceCents: 1 }, { shippingCents: 0 }, { currency: "USD" }, { language: "xx" } ]) {
     assert.throws(() => parseOrder({ ...input, ...changes }), OrderError);
   }
-  assert.equal(parseOrder(input).subtotalCents, 4980);
+  assert.equal(parseOrder(input).subtotalCents, 3980);
   assert.equal(parseOrder({ ...input, product: "oil", size: "100 ml" }).subtotalCents, 3000);
 });
 
 test("saves order, item snapshot and both outbox events in real D1", async () => run(async () => {
   const { order } = await newOrder();
   assert.match(order.order_number!, /^ROB-\d{4}-\d{6}$/);
-  assert.equal(order.subtotal_cents, 4980); assert.equal(order.shipping_cents, null); assert.equal(order.total_cents, null);
+  assert.equal(order.subtotal_cents, 3980); assert.equal(order.shipping_cents, null); assert.equal(order.total_cents, null);
   assert.equal(order.currency, "EUR"); assert.equal(order.status, "received");
-  assert.equal((await getItems(order.id))[0].unit_price_cents, 2490);
+  assert.equal((await getItems(order.id))[0].unit_price_cents, 1990);
   assert.equal((await getEvents(order.id)).length, 2);
   await assert.rejects(db.prepare("UPDATE order_items SET unit_price_cents=1 WHERE order_id=?").bind(order.id).run());
 }));
@@ -91,9 +91,9 @@ test("payment requires availability and shipping, computes totals and prevents d
   await assert.rejects(requestPayment(order.id, { version: order.version }), /payment_not_ready/);
   const checked = await editOrder(order.id, { version: order.version, shippingCents: 490, availabilityConfirmed: true, sellerNote: "" });
   const results = await Promise.all([requestPayment(order.id, { version: checked.version }), requestPayment(order.id, { version: checked.version })]);
-  assert.equal(results[0].total_cents, 5470); assert.equal(results[1].payment_revision, 1);
+  assert.equal(results[0].total_cents, 4470); assert.equal(results[1].payment_revision, 1);
   const events = (await getEvents(order.id)).filter(e => e.kind === "payment"); assert.equal(events.length, 1);
-  const payload = JSON.parse(events[0].payload_json!); assert.match(payload.html, /54,70/); assert.match(payload.text, /TEST ACCOUNT/);
+  const payload = JSON.parse(events[0].payload_json!); assert.match(payload.html, /44,70/); assert.match(payload.text, /TEST ACCOUNT/);
   assert.match(payload.html, /https:\/\/roseofberlin\.de\/order\/[a-f0-9]{64}\/payment/);
 }));
 
@@ -101,7 +101,7 @@ test("shipping validates integer cents and supports free shipping", async () => 
   const { order } = await newOrder();
   for (const value of [-1, 1.5, 100001, "4.90"]) await assert.rejects(editOrder(order.id, { version: order.version, shippingCents: value, availabilityConfirmed: true, sellerNote: "" }), /invalid_shipping/);
   const free = await editOrder(order.id, { version: order.version, shippingCents: 0, availabilityConfirmed: true, sellerNote: "" });
-  assert.equal((await requestPayment(order.id, { version: free.version })).total_cents, 4980);
+  assert.equal((await requestPayment(order.id, { version: free.version })).total_cents, 3980);
 }));
 
 test("shipping amendments revoke the old payment link and create a new revision", async () => run(async () => {
@@ -109,7 +109,7 @@ test("shipping amendments revoke the old payment link and create a new revision"
   const amended = await editOrder(first.id, { version: first.version, shippingCents: 690, availabilityConfirmed: true, sellerNote: "new shipping" });
   assert.equal(amended.status, "needs_review"); assert.notEqual(amended.public_token, first.public_token);
   assert.equal((await paymentPage(new Request("https://roseofberlin.de"), { params: Promise.resolve({ secureToken: first.public_token }) })).status, 404);
-  const second = await requestPayment(amended.id, { version: amended.version }); assert.equal(second.total_cents, 5670); assert.equal(second.payment_revision, 2);
+  const second = await requestPayment(amended.id, { version: amended.version }); assert.equal(second.total_cents, 4670); assert.equal(second.payment_revision, 2);
   assert.equal((await getEvents(first.id)).find(e => e.kind === "payment" && e.revision === 1)?.status, "cancelled");
 }));
 
@@ -237,15 +237,15 @@ test("order emails include checkout contact details and route replies correctly"
 test("mixed cart persists every line with a server-calculated total and one order", async () => run(async () => {
   const { product, size, quantity, ...contact } = input;
   void product; void size; void quantity;
-  const cart = { ...contact, items: [{ product: "parfum", size: "50 ml", quantity: 2 }, { product: "oil", size: "100 ml", quantity: 1 }] };
+  const cart = { ...contact, items: [{ product: "parfum", size: "20 ml", quantity: 2 }, { product: "oil", size: "100 ml", quantity: 1 }] };
   const parsed = parseOrder(cart);
-  assert.equal(parsed.subtotalCents, 8480);
+  assert.equal(parsed.subtotalCents, 5480);
   const key = crypto.randomUUID();
   const first = await createOrder(cart,key);
-  assert.equal(first.order.subtotal_cents,8480);
+  assert.equal(first.order.subtotal_cents,5480);
   const lines = await getItems(first.order.id);
   assert.equal(lines.length,2);
-  assert.equal(lines.reduce((sum,line) => sum + line.line_total_cents,0),8480);
+  assert.equal(lines.reduce((sum,line) => sum + line.line_total_cents,0),5480);
   const repeated = await createOrder({ ...cart, items: [...cart.items].reverse() },key);
   assert.equal(repeated.order.id,first.order.id);
   assert.equal(repeated.duplicate,true);
@@ -253,7 +253,7 @@ test("mixed cart persists every line with a server-calculated total and one orde
   assert.equal(events.length,2);
   const draft = await import("../lib/orders/templates");
   const email = draft.emailPayload(events.find(event => event.kind === "received")!,first.order,lines);
-  assert.match(email.text,/50 ml × 2/);
+  assert.match(email.text,/20 ml × 2/);
   assert.match(email.text,/100 ml × 1/);
 }));
 test("cart rejects empty, tampered and over-limit line items", () => {
@@ -315,7 +315,7 @@ test("parallel invoice issuance freezes one numbered snapshot and prevents term 
   await assert.rejects(editOrder(order.id,{version:order.version,shippingCents:999,availabilityConfirmed:true,sellerNote:""}),/invoice_terms_locked/);
   await assert.rejects(db.prepare("UPDATE invoices SET snapshot='{}' WHERE id=?").bind(invoice.id).run());
   await assert.rejects(db.prepare("DELETE FROM invoices WHERE id=?").bind(invoice.id).run());
-  assert.match(invoiceDocument(invoice),/54,70/);
+  assert.match(invoiceDocument(invoice),/44,70/);
   assert.match(invoiceDocument(invoice),/TEST-ONLY/);
   const settings=await getSettings();await saveSettings({version:settings.version,settings:{...settings.settings,sellerName:"Different seller"}});
   assert.match(invoiceDocument({...invoice,snapshot}),/Selesitina Gloger/);
@@ -336,7 +336,7 @@ test("cancellation preserves the original and allows a separate replacement invo
   const input={version:order.version,addressConfirmed:true,deliveryDate:"2026-11-20"};
   const first=await issueInvoice(order.id,input,"admin@example.test");
   const cancelled=await cancelInvoice(first.id,{reason:"Address correction"},"admin@example.test");
-  assert.equal(cancelled.snapshot,first.snapshot);assert.match(invoiceDocument(cancelled,undefined,true),/-54,70/);
+  assert.equal(cancelled.snapshot,first.snapshot);assert.match(invoiceDocument(cancelled,undefined,true),/-44,70/);
   await assert.rejects(queueInvoice(cancelled),/invoice_cancelled/);
   const replacement=await issueInvoice(order.id,input,"admin@example.test");
   assert.notEqual(replacement.number,first.number);assert.notEqual(replacement.id,first.id);
@@ -351,7 +351,7 @@ test("invoice routes reject anonymous, spoofed identities and cross-origin setti
 });
 
 test("new fragrances retain their identity and server prices in a mixed order", () => {
-  for (const [size, price] of [["20 ml", 1990], ["30 ml", 2490], ["50 ml", 3490], ["100 ml", 4990]] as const) {
+  for (const [size, price] of [["20 ml", 1990], ["100 ml", 4990]] as const) {
     const { product: _product, size: _size, quantity: _quantity, ...contact } = input;
     const order = parseOrder({ ...contact, items: [
       { product: "kalosipani", size, quantity: 2 },
@@ -364,4 +364,13 @@ test("new fragrances retain their identity and server prices in a mixed order", 
     assert.equal(order.items[0].unitPriceCents, price);
     assert.equal(order.items[1].unitPriceCents, price);
   }
+});
+
+test("sold-out sizes cannot be ordered even with a direct request", () => {
+  for (const product of ["parfum", "kalosipani", "siale"]) {
+    for (const size of ["30 ml", "50 ml"]) {
+      assert.throws(() => parseOrder({ ...input, product, size }), /sold_out/);
+    }
+  }
+  assert.throws(() => parseOrder({ ...input, product: "oil", size: "20 ml" }), /sold_out/);
 });
